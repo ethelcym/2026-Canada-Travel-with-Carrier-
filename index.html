@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>旅費記帳 & 分帳助手 (CAD / JPY)</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Inter + Noto Sans TC) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 引入 Phosphor Icons 圖示庫 -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: 92px; /* 預留底部浮動按鈕空間 */
+        }
+        /* 隱藏捲軸但保持可捲動 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 數字等寬對齊 */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* 彈窗動畫 */
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0.5; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- 頂部導航欄 -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3">
+        <div class="max-w-lg mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-200">
+                    <i class="ph-bold ph-airplane-tilt text-xl"></i>
+                </div>
+                <div>
+                    <h1 id="headerTripTitle" class="text-base font-bold text-slate-900 leading-tight">加拿大・日本之旅</h1>
+                    <p class="text-xs text-slate-500 flex items-center gap-1">
+                        <span id="headerNames">我 & Carrie</span>
+                        <span>•</span>
+                        <span class="text-emerald-600 font-medium">獨立幣種結算</span>
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button onclick="openSummaryModal()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition" title="複製對數清單">
+                    <i class="ph-bold ph-share-network text-lg"></i>
+                </button>
+                <button onclick="openSettingsModal()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition" title="設定與備份">
+                    <i class="ph-bold ph-gear text-lg"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-lg mx-auto px-4 pt-4 space-y-5">
+
+        <!-- 獨立幣種結算看板 (CAD / JPY / HKD) -->
+        <section aria-label="幣種結算總覽" class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">獨立幣種實時對數 (唔爭太多策略)</h2>
+                <span class="text-[11px] text-slate-400">港幣僅作個人預算參考</span>
+            </div>
+
+            <!-- 幣種卡片容器 -->
+            <div id="currencyCardsContainer" class="space-y-3">
+                <!-- 由 JS 動態渲染 CAD、JPY 卡片（如 HKD 有紀錄亦會顯示） -->
+            </div>
+        </section>
+
+        <!-- 分類開支統計 (可切換幣種) -->
+        <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <i class="ph-fill ph-chart-pie-slice text-indigo-600 text-lg"></i>
+                    <h2 class="text-sm font-bold text-slate-800">分類使費統計 (個人實際支出)</h2>
+                </div>
+                <div class="flex bg-slate-100 p-0.5 rounded-lg text-xs font-semibold" id="catCurrencyTabs">
+                    <button onclick="setCategoryTab('CAD')" data-curr="CAD" class="cat-tab px-2.5 py-1 rounded-md bg-white text-indigo-600 shadow-sm transition">CAD</button>
+                    <button onclick="setCategoryTab('JPY')" data-curr="JPY" class="cat-tab px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">JPY</button>
+                    <button onclick="setCategoryTab('HKD')" data-curr="HKD" class="cat-tab px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition hidden" id="catTabHKD">HKD</button>
+                </div>
+            </div>
+            <div id="categoryBreakdownList" class="space-y-2.5">
+                <!-- 由 JS 動態渲染分類進度條 -->
+            </div>
+        </section>
+
+        <!-- 消費明細紀錄 -->
+        <section class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <i class="ph-bold ph-receipt text-slate-500"></i>
+                    <span>消費明細紀錄</span>
+                    <span id="txCountBadge" class="ml-1 text-xs font-semibold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">0</span>
+                </h2>
+                <button onclick="openSummaryModal()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
+                    <i class="ph-bold ph-copy"></i> 一鍵複製對數
+                </button>
+            </div>
+
+            <!-- 篩選標籤列 -->
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" id="filterPills">
+                <button onclick="setFilter('ALL')" data-filter="ALL" class="filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 text-white shadow-sm transition">全部</button>
+                <button onclick="setFilter('CAD')" data-filter="CAD" class="filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">🇨🇦 CAD</button>
+                <button onclick="setFilter('JPY')" data-filter="JPY" class="filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">🇯🇵 JPY</button>
+                <button onclick="setFilter('SHARED')" data-filter="SHARED" class="filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">🤝 共同分帳</button>
+                <button onclick="setFilter('PERSONAL')" data-filter="PERSONAL" class="filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">👤 自己私伙</button>
+            </div>
+
+            <!-- 交易列表容器 -->
+            <div id="transactionList" class="space-y-2.5">
+                <!-- 由 JS 動態渲染每筆交易 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 底部固定新增記帳按鈕 -->
+    <div class="fixed bottom-0 inset-x-0 z-30 bg-gradient-to-t from-slate-100 via-slate-100/95 to-transparent pt-4 pb-5 px-4 pointer-events-none">
+        <div class="max-w-lg mx-auto flex justify-center pointer-events-auto">
+            <button onclick="openTxModal()" class="w-full py-3.5 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-base shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition">
+                <i class="ph-bold ph-plus-circle text-xl"></i>
+                <span>記一筆旅費</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 彈窗 1: 新增 / 編輯記帳 Modal -->
+    <!-- ========================================== -->
+    <div id="txModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity" onclick="closeTxModal()"></div>
+        <div class="absolute inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+            <div class="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col pointer-events-auto animate-slide-up">
+                <!-- Modal Header -->
+                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                    <h3 id="txModalTitle" class="text-lg font-bold text-slate-900">記一筆旅費</h3>
+                    <button onclick="closeTxModal()" class="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">
+                        <i class="ph-bold ph-x text-base"></i>
+                    </button>
+                </div>
+
+                <!-- Modal Body (Scrollable) -->
+                <form id="txForm" onsubmit="saveTransaction(event)" class="p-5 overflow-y-auto space-y-4">
+                    <input type="hidden" id="txId">
+
+                    <!-- 幣種與金額輸入 -->
+                    <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-bold text-slate-500">幣種與金額</label>
+                            <span id="formHkdPreview" class="text-xs font-medium text-indigo-600">約 HK$0.00 (參考)</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <!-- 幣種選擇 -->
+                            <div class="flex bg-slate-200/80 p-1 rounded-xl shrink-0" id="currencySelector">
+                                <button type="button" onclick="selectFormCurrency('CAD')" data-curr="CAD" class="curr-btn px-3 py-2 rounded-lg text-sm font-bold bg-white text-slate-900 shadow-xs transition">CAD</button>
+                                <button type="button" onclick="selectFormCurrency('JPY')" data-curr="JPY" class="curr-btn px-3 py-2 rounded-lg text-sm font-bold text-slate-600 transition">JPY</button>
+                                <button type="button" onclick="selectFormCurrency('HKD')" data-curr="HKD" class="curr-btn px-3 py-2 rounded-lg text-sm font-bold text-slate-600 transition">HKD</button>
+                            </div>
+                            <input type="hidden" id="txCurrency" value="CAD">
+                            <!-- 金額數字 -->
+                            <input type="number" id="txAmount" step="any" min="0.01" required placeholder="0.00" oninput="updateFormCalculations()"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-right text-2xl font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <!-- 項目名稱與日期 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                        <div class="sm:col-span-3">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">消費項目 / 備註</label>
+                            <input type="text" id="txTitle" required placeholder="例如：一蘭拉麵、Tim Hortons、手信..."
+                                class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">日期</label>
+                            <input type="date" id="txDate" required
+                                class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <!-- 分類選擇 (Category) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">消費分類</label>
+                        <input type="hidden" id="txCategory" value="food">
+                        <div class="grid grid-cols-3 gap-2" id="categoryGrid">
+                            <!-- 由 JS 生成分類按鈕 -->
+                        </div>
+                    </div>
+
+                    <!-- 邊個俾錢 (Payer) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">邊個先俾錢？ (付款人)</label>
+                        <input type="hidden" id="txPayer" value="me">
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button type="button" onclick="selectPayer('me')" id="payerBtnMe"
+                                class="py-2.5 px-4 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center gap-2 transition">
+                                <i class="ph-fill ph-user-circle text-lg"></i>
+                                <span class="label-user-me">我</span>
+                            </button>
+                            <button type="button" onclick="selectPayer('partner')" id="payerBtnPartner"
+                                class="py-2.5 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold text-sm flex items-center justify-center gap-2 transition">
+                                <i class="ph-fill ph-user-circle-plus text-lg"></i>
+                                <span class="label-user-partner">Carrie</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 分帳方式 (Split Mode) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">點樣分帳？</label>
+                        <input type="hidden" id="txSplitMode" value="aa">
+                        <div class="grid grid-cols-2 gap-2" id="splitModeGrid">
+                            <button type="button" onclick="selectSplitMode('aa')" data-mode="aa"
+                                class="split-btn p-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 text-left transition">
+                                <div class="text-xs font-bold text-indigo-900 flex items-center justify-between">
+                                    <span>🤝 AA 均分 (50/50)</span>
+                                </div>
+                                <div class="text-[11px] text-indigo-700/80 mt-0.5">一人一半，自動計差額</div>
+                            </button>
+
+                            <button type="button" onclick="selectSplitMode('treat_other')" data-mode="treat_other"
+                                class="split-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition">
+                                <div class="text-xs font-bold text-slate-800">🎁 幫對方全包代墊</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">對方 100% 應付 (如代買)</div>
+                            </button>
+
+                            <button type="button" onclick="selectSplitMode('personal')" data-mode="personal"
+                                class="split-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition">
+                                <div class="text-xs font-bold text-slate-800">👤 自己私伙消費</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">純記帳，唔計入分帳數</div>
+                            </button>
+
+                            <button type="button" onclick="selectSplitMode('custom')" data-mode="custom"
+                                class="split-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition">
+                                <div class="text-xs font-bold text-slate-800">🧮 指定各自金額</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">各自點餐/分開計數</div>
+                            </button>
+                        </div>
+
+                        <!-- 指定金額輸入區 (僅在 custom 模式顯示) -->
+                        <div id="customSplitBox" class="hidden mt-2.5 p-3 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2.5">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-bold text-amber-900">輸入各自應付金額</span>
+                                <span id="customRemainingText" class="font-semibold text-amber-700">剩餘未分配: 0</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1"><span class="label-user-me">我</span> 佔幾多</label>
+                                    <input type="number" id="customMeAmount" step="any" min="0" placeholder="0" oninput="onCustomInput('me')"
+                                        class="w-full bg-white border border-amber-300 rounded-lg px-2.5 py-1.5 text-sm font-bold text-right tabular-nums">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1"><span class="label-user-partner">Carrie</span> 佔幾多</label>
+                                    <input type="number" id="customPartnerAmount" step="any" min="0" placeholder="0" oninput="onCustomInput('partner')"
+                                        class="w-full bg-white border border-amber-300 rounded-lg px-2.5 py-1.5 text-sm font-bold text-right tabular-nums">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 分帳預覽提示 -->
+                        <div id="splitPreviewBanner" class="mt-2.5 px-3 py-2 rounded-xl bg-slate-100 text-xs text-slate-700 font-medium flex items-center justify-between">
+                            <span>分帳結果預覽：</span>
+                            <span id="splitPreviewText" class="font-bold text-slate-900">請輸入金額</span>
+                        </div>
+                    </div>
+
+                    <!-- 錯誤提示框 -->
+                    <div id="formErrorBox" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"></div>
+
+                    <!-- 儲存與刪除按鈕 -->
+                    <div class="pt-2 flex items-center gap-2.5">
+                        <button type="button" id="deleteTxBtn" onclick="deleteCurrentTransaction()" class="hidden py-3 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-sm transition">
+                            <i class="ph-bold ph-trash text-lg"></i>
+                        </button>
+                        <button type="submit" class="flex-1 py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-indigo-200 transition">
+                            儲存紀錄
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 彈窗 2: 一鍵複製對數清單 Modal -->
+    <!-- ========================================== -->
+    <div id="summaryModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-xs" onclick="closeSummaryModal()"></div>
+        <div class="absolute inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+            <div class="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col pointer-events-auto animate-slide-up">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                    <h3 class="text-lg font-bold text-slate-900">旅費對數清單 (WhatsApp 格式)</h3>
+                    <button onclick="closeSummaryModal()" class="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">
+                        <i class="ph-bold ph-x text-base"></i>
+                    </button>
+                </div>
+                <div class="p-5 overflow-y-auto space-y-4">
+                    <p class="text-xs text-slate-500">已按 **CAD** 同 **JPY** 獨立結算（自動剔除「自己私伙消費」），可直接複製傳送俾對方對數：</p>
+                    <textarea id="summaryTextArea" rows="12" readonly
+                        class="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs leading-relaxed font-mono text-slate-800 focus:outline-none"></textarea>
+                    <button onclick="copySummaryText()" id="copySummaryBtn"
+                        class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-emerald-200 flex items-center justify-center gap-2 transition">
+                        <i class="ph-bold ph-copy text-lg"></i>
+                        <span>一鍵複製文字清單</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 彈窗 3: 設定、參考匯率與備份 Modal -->
+    <!-- ========================================== -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-xs" onclick="closeSettingsModal()"></div>
+        <div class="absolute inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+            <div class="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col pointer-events-auto animate-slide-up">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                    <h3 class="text-lg font-bold text-slate-900">旅程設定與資料備份</h3>
+                    <button onclick="closeSettingsModal()" class="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">
+                        <i class="ph-bold ph-x text-base"></i>
+                    </button>
+                </div>
+                <div class="p-5 overflow-y-auto space-y-5">
+                    <!-- 旅程與旅伴名稱 -->
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">旅程與旅伴名稱</h4>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">旅程標題</label>
+                            <input type="text" id="setTripTitle" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-semibold">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">你嘅稱呼</label>
+                                <input type="text" id="setMeName" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-semibold">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">旅伴稱呼</label>
+                                <input type="text" id="setPartnerName" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-semibold">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 參考匯率設定 -->
+                    <div class="space-y-3 pt-2 border-t border-slate-100">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">港幣參考匯率 (僅供預算參考)</h4>
+                            <span class="text-[11px] text-indigo-600 font-medium">唔影響外幣結算</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">1 CAD ≈ ? HKD</label>
+                                <input type="number" id="setRateCAD" step="0.001" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-bold tabular-nums">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">1 JPY ≈ ? HKD</label>
+                                <input type="number" id="setRateJPY" step="0.0001" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-bold tabular-nums">
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="saveSettings()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition">
+                        儲存設定
+                    </button>
+
+                    <!-- 備份與重置 -->
+                    <div class="space-y-2.5 pt-3 border-t border-slate-100">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">離線資料備份 / 還原</h4>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button type="button" onclick="exportJSON()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                <i class="ph-bold ph-download-simple text-base"></i> 匯出 JSON 備份
+                            </button>
+                            <label class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                                <i class="ph-bold ph-upload-simple text-base"></i> 匯入還原備份
+                                <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+                            </label>
+                        </div>
+
+                        <!-- 危險區域：清空重置 (兩步確認，唔用 confirm()) -->
+                        <div class="pt-3">
+                            <button type="button" id="resetStep1Btn" onclick="showResetConfirm()" class="w-full py-2.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold text-xs transition">
+                                清空所有消費紀錄 (開始新旅程)
+                            </button>
+                            <div id="resetConfirmBox" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+                                <p class="text-xs font-bold text-rose-800 text-center">確定要刪除全部紀錄？建議先按上方「匯出 JSON 備份」。</p>
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="hideResetConfirm()" class="flex-1 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600">取消</button>
+                                    <button type="button" onclick="executeResetData()" class="flex-1 py-2 rounded-lg bg-rose-600 text-xs font-bold text-white">確定全部清空</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 浮動 Toast 提示訊息 -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+        <div id="toastMsg" class="bg-slate-900/90 backdrop-blur-md text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg">
+            已儲存
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 核心資料結構與初始設定
+         * ==========================================
+         */
+        const STORAGE_KEY = 'ca_jp_travel_splitter_v1';
+
+        const CATEGORIES = [
+            { id: 'food', name: '餐飲美食', icon: 'ph-fork-knife', color: 'text-orange-600', bg: 'bg-orange-100', bar: 'bg-orange-500' },
+            { id: 'transport', name: '交通車船', icon: 'ph-train', color: 'text-blue-600', bg: 'bg-blue-100', bar: 'bg-blue-500' },
+            { id: 'shopping', name: '購物手信', icon: 'ph-shopping-bag', color: 'text-pink-600', bg: 'bg-pink-100', bar: 'bg-pink-500' },
+            { id: 'tickets', name: '門票玩樂', icon: 'ph-ticket', color: 'text-purple-600', bg: 'bg-purple-100', bar: 'bg-purple-500' },
+            { id: 'hotel', name: '住宿酒店', icon: 'ph-bed', color: 'text-teal-600', bg: 'bg-teal-100', bar: 'bg-teal-500' },
+            { id: 'misc', name: '雜項其他', icon: 'ph-dots-three-circle', color: 'text-slate-600', bg: 'bg-slate-200', bar: 'bg-slate-500' }
+        ];
+
+        const CURRENCY_META = {
+            CAD: { symbol: 'CAD $', flag: '🇨🇦', name: '加拿大元', decimals: 2 },
+            JPY: { symbol: '¥', flag: '🇯🇵', name: '日圓', decimals: 0 },
+            HKD: { symbol: 'HK$', flag: '🇭🇰', name: '港幣', decimals: 2 }
+        };
+
+        let appState = {
+            settings: {
+                tripTitle: '加拿大・日本之旅',
+                meName: '我',
+                partnerName: 'Carrie',
+                rates: {
+                    CAD: 5.60,
+                    JPY: 0.052,
+                    HKD: 1.00
+                }
+            },
+            transactions: []
+        };
+
+        let currentFilter = 'ALL';
+        let currentCatTab = 'CAD';
+
+        /**
+         * ==========================================
+         * 初始化與本地儲存管理
+         * ==========================================
+         */
+        window.onload = function () {
+            loadState();
+            renderCategorySelector();
+            updateUserLabels();
+            renderAll();
+        };
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.settings && Array.isArray(parsed.transactions)) {
+                        appState = parsed;
+                    }
+                }
+            } catch (e) {
+                console.error('讀取本地資料失敗:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                showToast('儲存失敗，請檢查瀏覽器空間');
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.textContent = msg;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        /**
+         * ==========================================
+         * 金額格式化與匯率參考計算
+         * ==========================================
+         */
+        function formatMoney(amount, currency) {
+            const meta = CURRENCY_META[currency] || CURRENCY_META.CAD;
+            const val = Number(amount) || 0;
+            return meta.symbol + val.toLocaleString('en-US', {
+                minimumFractionDigits: meta.decimals,
+                maximumFractionDigits: meta.decimals
+            });
+        }
+
+        function toRefHKD(amount, currency) {
+            if (currency === 'HKD') return amount;
+            const rate = appState.settings.rates[currency] || 0;
+            return amount * rate;
+        }
+
+        function formatRefHKD(amount, currency) {
+            if (currency === 'HKD') return '';
+            const hkd = toRefHKD(amount, currency);
+            return `約 HK$${hkd.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+        }
+
+        /**
+         * ==========================================
+         * 核心分帳計算引擎 (按幣種獨立計算)
+         * ==========================================
+         */
+        function calculateStatsByCurrency(currency) {
+            let mePaidShared = 0;      // 我幫共同項目墊付咗幾多
+            let meShareShared = 0;     // 共同項目入面我實際應該承擔幾多
+            let partnerPaidShared = 0; // Carrie 幫共同項目墊付咗幾多
+            let partnerShareShared = 0;// 共同項目入面 Carrie 實際應該承擔幾多
+            let mePersonalOnly = 0;    // 我自己私伙消費 (唔計入分帳)
+            let partnerPersonalOnly = 0;
+            let txCount = 0;
+
+            appState.transactions.forEach(tx => {
+                if (tx.currency !== currency) return;
+                txCount++;
+
+                const amt = Number(tx.amount) || 0;
+                const meShare = Number(tx.meShare) || 0;
+                const partnerShare = Number(tx.partnerShare) || 0;
+
+                if (tx.splitMode === 'personal') {
+                    if (tx.payer === 'me') {
+                        mePersonalOnly += amt;
+                    } else {
+                        partnerPersonalOnly += amt;
+                    }
+                } else {
+                    // 共同分帳項目 (aa / treat_other / custom)
+                    if (tx.payer === 'me') {
+                        mePaidShared += amt;
+                    } else {
+                        partnerPaidShared += amt;
+                    }
+                    meShareShared += meShare;
+                    partnerShareShared += partnerShare;
+                }
+            });
+
+            // 淨差額 (正數 = 對方欠我；負數 = 我欠對方)
+            // 公式：我實際墊付嘅共同開支 - 我應該承擔嘅共同開支
+            const netBalance = mePaidShared - meShareShared;
+
+            // 我今趟旅程喺呢個幣種嘅「個人實際總使費」（共同分攤份額 + 自己私伙消費）
+            const myTotalActualSpend = meShareShared + mePersonalOnly;
+
+            return {
+                currency,
+                txCount,
+                mePaidShared,
+                partnerPaidShared,
+                meShareShared,
+                partnerShareShared,
+                mePersonalOnly,
+                myTotalActualSpend,
+                netBalance
+            };
+        }
+
+        /**
+         * ==========================================
+         * 介面渲染主控
+         * ==========================================
+         */
+        function updateUserLabels() {
+            const { tripTitle, meName, partnerName } = appState.settings;
+            document.getElementById('headerTripTitle').textContent = tripTitle;
+            document.getElementById('headerNames').textContent = `${meName} & ${partnerName}`;
+            document.querySelectorAll('.label-user-me').forEach(el => el.textContent = meName);
+            document.querySelectorAll('.label-user-partner').forEach(el => el.textContent = partnerName);
+        }
+
+        function renderAll() {
+            renderCurrencyCards();
+            renderCategoryBreakdown();
+            renderTransactionList();
+        }
+
+        function renderCurrencyCards() {
+            const container = document.getElementById('currencyCardsContainer');
+            const { meName, partnerName } = appState.settings;
+            const currenciesToShow = ['CAD', 'JPY'];
+
+            // 如果有 HKD 紀錄，動態加埋 HKD 卡片同分類 tab
+            const hkdStats = calculateStatsByCurrency('HKD');
+            const hkdTab = document.getElementById('catTabHKD');
+            if (hkdStats.txCount > 0) {
+                currenciesToShow.push('HKD');
+                hkdTab.classList.remove('hidden');
+            } else {
+                hkdTab.classList.add('hidden');
+                if (currentCatTab === 'HKD') currentCatTab = 'CAD';
+            }
+
+            container.innerHTML = currenciesToShow.map(curr => {
+                const stats = calculateStatsByCurrency(curr);
+                const meta = CURRENCY_META[curr];
+                const absNet = Math.abs(stats.netBalance);
+                // 避免浮點數誤差 (例如 0.00001)
+                const isSettled = absNet < (curr === 'JPY' ? 1 : 0.01);
+
+                let statusBadge = '';
+                let mainAmountHtml = '';
+                let tipHtml = '';
+
+                if (isSettled) {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">✓ 目前已扯平</span>`;
+                    mainAmountHtml = `<div class="text-xl font-bold text-slate-800 tabular-nums">${formatMoney(0, curr)}</div>`;
+                    tipHtml = `<span class="text-xs text-slate-500">兩位目前互不相欠，邊個俾錢都得</span>`;
+                } else if (stats.netBalance > 0) {
+                    // 對方欠我
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">${partnerName} 應付 ${meName}</span>`;
+                    mainAmountHtml = `<div class="text-2xl font-bold text-indigo-600 tabular-nums">${formatMoney(absNet, curr)}</div>`;
+                    tipHtml = `<span class="text-xs text-indigo-700/80 font-medium">💡 建議下一餐由 <b>${partnerName}</b> 埋單拉勻數目</span>`;
+                } else {
+                    // 我欠對方
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">${meName} 應付 ${partnerName}</span>`;
+                    mainAmountHtml = `<div class="text-2xl font-bold text-amber-600 tabular-nums">${formatMoney(absNet, curr)}</div>`;
+                    tipHtml = `<span class="text-xs text-amber-800/80 font-medium">💡 建議下一餐由 <b>${meName}</b> 埋單拉勻數目</span>`;
+                }
+
+                const refHkdSpend = formatRefHKD(stats.myTotalActualSpend, curr);
+
+                return `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="text-lg">${meta.flag}</span>
+                            <span class="font-bold text-slate-800 text-sm">${meta.name} (${curr})</span>
+                        </div>
+                        ${statusBadge}
+                    </div>
+
+                    <div class="flex items-baseline justify-between pt-0.5">
+                        <div>
+                            <div class="text-[11px] text-slate-400 font-medium mb-0.5">淨差額 (獨立幣種結算)</div>
+                            ${mainAmountHtml}
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[11px] text-slate-400 font-medium mb-0.5">${meName}嘅實際使費</div>
+                            <div class="text-sm font-bold text-slate-700 tabular-nums">${formatMoney(stats.myTotalActualSpend, curr)}</div>
+                            ${refHkdSpend ? `<div class="text-[11px] text-slate-400 tabular-nums">${refHkdSpend}</div>` : ''}
+                        </div>
+                    </div>
+
+                    <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                        ${tipHtml}
+                        <span class="text-[11px] text-slate-400 shrink-0 ml-2">已墊付: ${formatMoney(stats.mePaidShared, curr)}</span>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function setCategoryTab(curr) {
+            currentCatTab = curr;
+            document.querySelectorAll('.cat-tab').forEach(btn => {
+                if (btn.dataset.curr === curr) {
+                    btn.className = 'cat-tab px-2.5 py-1 rounded-md bg-white text-indigo-600 shadow-sm transition';
+                } else {
+                    btn.className = 'cat-tab px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+                }
+            });
+            renderCategoryBreakdown();
+        }
+
+        function renderCategoryBreakdown() {
+            const container = document.getElementById('categoryBreakdownList');
+            const curr = currentCatTab;
+
+            // 計算各分類「我實際承擔」的開支（共同分攤份額 + 自己私伙）
+            const catTotals = {};
+            CATEGORIES.forEach(c => catTotals[c.id] = 0);
+            let grandTotal = 0;
+
+            appState.transactions.forEach(tx => {
+                if (tx.currency !== curr) return;
+                let myActual = 0;
+                if (tx.splitMode === 'personal') {
+                    if (tx.payer === 'me') myActual = Number(tx.amount) || 0;
+                } else {
+                    myActual = Number(tx.meShare) || 0;
+                }
+                if (myActual > 0) {
+                    catTotals[tx.category] = (catTotals[tx.category] || 0) + myActual;
+                    grandTotal += myActual;
+                }
+            });
+
+            if (grandTotal <= 0) {
+                container.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">暫未有 ${curr} 消費紀錄</div>`;
+                return;
+            }
+
+            const sortedCats = CATEGORIES
+                .map(c => ({ ...c, total: catTotals[c.id] }))
+                .filter(c => c.total > 0)
+                .sort((a, b) => b.total - a.total);
+
+            container.innerHTML = sortedCats.map(c => {
+                const pct = Math.round((c.total / grandTotal) * 100);
+                return `
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center gap-1.5 font-semibold text-slate-700">
+                            <i class="ph-fill ${c.icon} ${c.color}"></i>
+                            <span>${c.name}</span>
+                            <span class="text-slate-400 font-normal">(${pct}%)</span>
+                        </div>
+                        <div class="font-bold text-slate-800 tabular-nums">${formatMoney(c.total, curr)}</div>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full ${c.bar} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-pill').forEach(btn => {
+                if (btn.dataset.filter === filter) {
+                    btn.className = 'filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 text-white shadow-sm transition';
+                } else {
+                    btn.className = 'filter-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition';
+                }
+            });
+            renderTransactionList();
+        }
+
+        function renderTransactionList() {
+            const container = document.getElementById('transactionList');
+            const { meName, partnerName } = appState.settings;
+
+            // 依日期新至舊排序
+            const sorted = [...appState.transactions].sort((a, b) => {
+                if (b.date !== a.date) return b.date.localeCompare(a.date);
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+
+            const filtered = sorted.filter(tx => {
+                if (currentFilter === 'CAD') return tx.currency === 'CAD';
+                if (currentFilter === 'JPY') return tx.currency === 'JPY';
+                if (currentFilter === 'SHARED') return tx.splitMode !== 'personal';
+                if (currentFilter === 'PERSONAL') return tx.splitMode === 'personal';
+                return true;
+            });
+
+            document.getElementById('txCountBadge').textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                <div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 space-y-2">
+                    <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                        <i class="ph-duotone ph-receipt text-2xl"></i>
+                    </div>
+                    <p class="text-sm font-bold text-slate-600">暫時未有相關消費紀錄</p>
+                    <p class="text-xs text-slate-400">撳下面「記一筆旅費」就可以開始記錄</p>
+                </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(tx => {
+                const cat = CATEGORIES.find(c => c.id === tx.category) || CATEGORIES[5];
+                const payerName = tx.payer === 'me' ? meName : partnerName;
+                const refHkd = formatRefHKD(tx.amount, tx.currency);
+
+                let splitBadge = '';
+                let subDetail = '';
+
+                if (tx.splitMode === 'personal') {
+                    splitBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">👤 ${payerName}私伙</span>`;
+                    subDetail = `不計入共同分帳`;
+                } else if (tx.splitMode === 'aa') {
+                    splitBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700">🤝 AA 均分</span>`;
+                    const otherName = tx.payer === 'me' ? partnerName : meName;
+                    const half = tx.payer === 'me' ? tx.partnerShare : tx.meShare;
+                    subDetail = `${payerName}先付 • ${otherName}應付 ${formatMoney(half, tx.currency)}`;
+                } else if (tx.splitMode === 'treat_other') {
+                    const otherName = tx.payer === 'me' ? partnerName : meName;
+                    splitBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700">🎁 幫${otherName}代墊</span>`;
+                    subDetail = `${otherName}全數應付 ${formatMoney(tx.amount, tx.currency)}`;
+                } else if (tx.splitMode === 'custom') {
+                    splitBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700">🧮 指定金額</span>`;
+                    subDetail = `${payerName}先付 • ${meName}:${formatMoney(tx.meShare, tx.currency)} / ${partnerName}:${formatMoney(tx.partnerShare, tx.currency)}`;
+                }
+
+                return `
+                <div onclick="openTxModal('${tx.id}')" class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/70 hover:border-indigo-300 active:scale-[0.99] transition cursor-pointer flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl ${cat.bg} ${cat.color} flex items-center justify-center shrink-0">
+                        <i class="ph-fill ${cat.icon} text-xl"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-1.5 mb-0.5">
+                            <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(tx.title)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            ${splitBadge}
+                            <span class="text-[11px] text-slate-500 truncate">${subDetail}</span>
+                        </div>
+                        <div class="text-[10px] text-slate-400 mt-1">${tx.date}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-sm font-bold text-slate-900 tabular-nums">${formatMoney(tx.amount, tx.currency)}</div>
+                        ${refHkd ? `<div class="text-[10px] text-slate-400 tabular-nums">${refHkd}</div>` : ''}
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        /**
+         * ==========================================
+         * 新增 / 編輯交易表單邏輯
+         * ==========================================
+         */
+        function renderCategorySelector() {
+            const grid = document.getElementById('categoryGrid');
+            grid.innerHTML = CATEGORIES.map(cat => `
+                <button type="button" onclick="selectCategory('${cat.id}')" data-cat="${cat.id}"
+                    class="cat-select-btn py-2 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 flex items-center gap-1.5 transition">
+                    <i class="ph-fill ${cat.icon} ${cat.color} text-base"></i>
+                    <span class="truncate">${cat.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function selectCategory(catId) {
+            document.getElementById('txCategory').value = catId;
+            document.querySelectorAll('.cat-select-btn').forEach(btn => {
+                if (btn.dataset.cat === catId) {
+                    btn.className = 'cat-select-btn py-2 px-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 text-xs font-bold text-indigo-900 flex items-center gap-1.5 transition';
+                } else {
+                    btn.className = 'cat-select-btn py-2 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 flex items-center gap-1.5 transition';
+                }
+            });
+        }
+
+        function selectFormCurrency(curr) {
+            document.getElementById('txCurrency').value = curr;
+            document.querySelectorAll('.curr-btn').forEach(btn => {
+                if (btn.dataset.curr === curr) {
+                    btn.className = 'curr-btn px-3 py-2 rounded-lg text-sm font-bold bg-white text-slate-900 shadow-xs transition';
+                } else {
+                    btn.className = 'curr-btn px-3 py-2 rounded-lg text-sm font-bold text-slate-600 transition';
+                }
+            });
+            updateFormCalculations();
+        }
+
+        function selectPayer(payer) {
+            document.getElementById('txPayer').value = payer;
+            const btnMe = document.getElementById('payerBtnMe');
+            const btnPartner = document.getElementById('payerBtnPartner');
+            if (payer === 'me') {
+                btnMe.className = 'py-2.5 px-4 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center gap-2 transition';
+                btnPartner.className = 'py-2.5 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold text-sm flex items-center justify-center gap-2 transition';
+            } else {
+                btnPartner.className = 'py-2.5 px-4 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center gap-2 transition';
+                btnMe.className = 'py-2.5 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold text-sm flex items-center justify-center gap-2 transition';
+            }
+            updateFormCalculations();
+        }
+
+        function selectSplitMode(mode) {
+            document.getElementById('txSplitMode').value = mode;
+            document.querySelectorAll('.split-btn').forEach(btn => {
+                if (btn.dataset.mode === mode) {
+                    btn.className = 'split-btn p-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 text-left transition';
+                } else {
+                    btn.className = 'split-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition';
+                }
+            });
+
+            const customBox = document.getElementById('customSplitBox');
+            if (mode === 'custom') {
+                customBox.classList.remove('hidden');
+            } else {
+                customBox.classList.add('hidden');
+            }
+            updateFormCalculations();
+        }
+
+        function onCustomInput(who) {
+            const total = parseFloat(document.getElementById('txAmount').value) || 0;
+            const curr = document.getElementById('txCurrency').value;
+            const dec = CURRENCY_META[curr].decimals;
+
+            if (total > 0) {
+                if (who === 'me') {
+                    const meVal = parseFloat(document.getElementById('customMeAmount').value);
+                    if (!isNaN(meVal) && meVal <= total) {
+                        const rem = Number((total - meVal).toFixed(dec));
+                        document.getElementById('customPartnerAmount').value = rem;
+                    }
+                } else {
+                    const pVal = parseFloat(document.getElementById('customPartnerAmount').value);
+                    if (!isNaN(pVal) && pVal <= total) {
+                        const rem = Number((total - pVal).toFixed(dec));
+                        document.getElementById('customMeAmount').value = rem;
+                    }
+                }
+            }
+            updateFormCalculations();
+        }
+
+        function updateFormCalculations() {
+            const amount = parseFloat(document.getElementById('txAmount').value) || 0;
+            const curr = document.getElementById('txCurrency').value;
+            const payer = document.getElementById('txPayer').value;
+            const mode = document.getElementById('txSplitMode').value;
+            const { meName, partnerName } = appState.settings;
+            const dec = CURRENCY_META[curr].decimals;
+
+            // 更新港幣參考匯率提示
+            const refHkd = toRefHKD(amount, curr);
+            document.getElementById('formHkdPreview').textContent = curr === 'HKD'
+                ? '港幣原幣入帳'
+                : `約 HK$${refHkd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (參考)`;
+
+            const previewText = document.getElementById('splitPreviewText');
+            if (amount <= 0) {
+                previewText.textContent = '請輸入金額';
+                return;
+            }
+
+            if (mode === 'aa') {
+                const half = Number((amount / 2).toFixed(dec));
+                const otherName = payer === 'me' ? partnerName : meName;
+                previewText.textContent = `${otherName} 應付 ${formatMoney(half, curr)}`;
+            } else if (mode === 'treat_other') {
+                const otherName = payer === 'me' ? partnerName : meName;
+                previewText.textContent = `${otherName} 應付全數 ${formatMoney(amount, curr)}`;
+            } else if (mode === 'personal') {
+                const payerName = payer === 'me' ? meName : partnerName;
+                previewText.textContent = `${payerName} 自己使費 (不計入分帳)`;
+            } else if (mode === 'custom') {
+                const meVal = parseFloat(document.getElementById('customMeAmount').value) || 0;
+                const pVal = parseFloat(document.getElementById('customPartnerAmount').value) || 0;
+                const diff = Number((amount - (meVal + pVal)).toFixed(dec));
+                const remEl = document.getElementById('customRemainingText');
+
+                if (Math.abs(diff) < (curr === 'JPY' ? 1 : 0.01)) {
+                    remEl.textContent = '✓ 金額已齊全';
+                    remEl.className = 'font-semibold text-emerald-600';
+                    const owed = payer === 'me' ? pVal : meVal;
+                    const otherName = payer === 'me' ? partnerName : meName;
+                    previewText.textContent = `${otherName} 應付 ${formatMoney(owed, curr)}`;
+                } else {
+                    remEl.textContent = `未分配差額: ${formatMoney(diff, curr)}`;
+                    remEl.className = 'font-semibold text-rose-600';
+                    previewText.textContent = '請核對兩人分配總和';
+                }
+            }
+        }
+
+        function openTxModal(txId = null) {
+            const modal = document.getElementById('txModal');
+            const errorBox = document.getElementById('formErrorBox');
+            errorBox.classList.add('hidden');
+            updateUserLabels();
+
+            if (txId) {
+                const tx = appState.transactions.find(t => t.id === txId);
+                if (!tx) return;
+                document.getElementById('txModalTitle').textContent = '編輯消費紀錄';
+                document.getElementById('txId').value = tx.id;
+                document.getElementById('txAmount').value = tx.amount;
+                document.getElementById('txTitle').value = tx.title;
+                document.getElementById('txDate').value = tx.date;
+                selectFormCurrency(tx.currency);
+                selectCategory(tx.category);
+                selectPayer(tx.payer);
+                selectSplitMode(tx.splitMode);
+                if (tx.splitMode === 'custom') {
+                    document.getElementById('customMeAmount').value = tx.meShare;
+                    document.getElementById('customPartnerAmount').value = tx.partnerShare;
+                }
+                document.getElementById('deleteTxBtn').classList.remove('hidden');
+            } else {
+                document.getElementById('txModalTitle').textContent = '記一筆旅費';
+                document.getElementById('txId').value = '';
+                document.getElementById('txAmount').value = '';
+                document.getElementById('txTitle').value = '';
+                document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
+                document.getElementById('customMeAmount').value = '';
+                document.getElementById('customPartnerAmount').value = '';
+                // 預設延續上一次用開嘅幣種
+                const lastTx = appState.transactions[appState.transactions.length - 1];
+                selectFormCurrency(lastTx ? lastTx.currency : 'CAD');
+                selectCategory('food');
+                selectPayer('me');
+                selectSplitMode('aa');
+                document.getElementById('deleteTxBtn').classList.add('hidden');
+            }
+
+            updateFormCalculations();
+            modal.classList.remove('hidden');
+        }
+
+        function closeTxModal() {
+            document.getElementById('txModal').classList.add('hidden');
+        }
+
+        function saveTransaction(e) {
+            e.preventDefault();
+            const errorBox = document.getElementById('formErrorBox');
+            errorBox.classList.add('hidden');
+
+            const id = document.getElementById('txId').value;
+            const currency = document.getElementById('txCurrency').value;
+            const amount = parseFloat(document.getElementById('txAmount').value);
+            const title = document.getElementById('txTitle').value.trim();
+            const date = document.getElementById('txDate').value;
+            const category = document.getElementById('txCategory').value;
+            const payer = document.getElementById('txPayer').value;
+            const splitMode = document.getElementById('txSplitMode').value;
+
+            if (!amount || amount <= 0) {
+                errorBox.textContent = '請輸入大於 0 嘅金額';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+            if (!title) {
+                errorBox.textContent = '請輸入消費項目名稱';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            let meShare = 0;
+            let partnerShare = 0;
+
+            if (splitMode === 'aa') {
+                meShare = amount / 2;
+                partnerShare = amount / 2;
+            } else if (splitMode === 'treat_other') {
+                if (payer === 'me') {
+                    meShare = 0;
+                    partnerShare = amount;
+                } else {
+                    meShare = amount;
+                    partnerShare = 0;
+                }
+            } else if (splitMode === 'personal') {
+                if (payer === 'me') {
+                    meShare = amount;
+                    partnerShare = 0;
+                } else {
+                    meShare = 0;
+                    partnerShare = amount;
+                }
+            } else if (splitMode === 'custom') {
+                meShare = parseFloat(document.getElementById('customMeAmount').value) || 0;
+                partnerShare = parseFloat(document.getElementById('customPartnerAmount').value) || 0;
+                const tol = currency === 'JPY' ? 1 : 0.02;
+                if (Math.abs((meShare + partnerShare) - amount) > tol) {
+                    errorBox.textContent = `兩人分配金額總和 (${formatMoney(meShare + partnerShare, currency)}) 必須等於總金額 (${formatMoney(amount, currency)})`;
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+            }
+
+            if (id) {
+                const idx = appState.transactions.findIndex(t => t.id === id);
+                if (idx !== -1) {
+                    appState.transactions[idx] = {
+                        ...appState.transactions[idx],
+                        currency, amount, title, date, category, payer, splitMode, meShare, partnerShare
+                    };
+                }
+                showToast('已更新消費紀錄');
+            } else {
+                appState.transactions.push({
+                    id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    createdAt: Date.now(),
+                    currency, amount, title, date, category, payer, splitMode, meShare, partnerShare
+                });
+                showToast('已新增記帳！');
+            }
+
+            saveState();
+            renderAll();
+            closeTxModal();
+        }
+
+        function deleteCurrentTransaction() {
+            const id = document.getElementById('txId').value;
+            if (!id) return;
+            appState.transactions = appState.transactions.filter(t => t.id !== id);
+            saveState();
+            renderAll();
+            closeTxModal();
+            showToast('已刪除該筆紀錄');
+        }
+
+        /**
+         * ==========================================
+         * 一鍵匯出 WhatsApp 對數清單
+         * ==========================================
+         */
+        function openSummaryModal() {
+            const { tripTitle, meName, partnerName } = appState.settings;
+            const currencies = ['CAD', 'JPY'];
+            if (calculateStatsByCurrency('HKD').txCount > 0) currencies.push('HKD');
+
+            let lines = [];
+            lines.push(`✈️ 【${tripTitle}】旅費對數清單`);
+            lines.push(`（獨立幣種結算，私伙開支已自動剔除）`);
+            lines.push(`--------------------------------`);
+
+            currencies.forEach(curr => {
+                const stats = calculateStatsByCurrency(curr);
+                const meta = CURRENCY_META[curr];
+                const sharedTxs = appState.transactions
+                    .filter(t => t.currency === curr && t.splitMode !== 'personal')
+                    .sort((a, b) => a.date.localeCompare(b.date));
+
+                if (sharedTxs.length === 0) return;
+
+                lines.push(`\n${meta.flag} 【${meta.name} ${curr}】`);
+                sharedTxs.forEach((tx, idx) => {
+                    const payerName = tx.payer === 'me' ? meName : partnerName;
+                    let modeTag = 'AA';
+                    if (tx.splitMode === 'treat_other') modeTag = '全包代墊';
+                    if (tx.splitMode === 'custom') modeTag = `${meName}${formatMoney(tx.meShare, curr)}/${partnerName}${formatMoney(tx.partnerShare, curr)}`;
+                    lines.push(`${idx + 1}. ${tx.date.slice(5)} ${tx.title}：${formatMoney(tx.amount, curr)} (${payerName}付・${modeTag})`);
+                });
+
+                const absNet = Math.abs(stats.netBalance);
+                const isSettled = absNet < (curr === 'JPY' ? 1 : 0.01);
+                if (isSettled) {
+                    lines.push(`👉 ${curr} 結算：兩位已扯平 ($0)`);
+                } else if (stats.netBalance > 0) {
+                    lines.push(`👉 ${curr} 結算：${partnerName} 應付 ${meName} ${formatMoney(absNet, curr)}`);
+                } else {
+                    lines.push(`👉 ${curr} 結算：${meName} 應付 ${partnerName} ${formatMoney(absNet, curr)}`);
+                }
+            });
+
+            if (lines.length <= 3) {
+                lines.push(`\n暫時未有任何共同分帳紀錄。`);
+            }
+
+            document.getElementById('summaryTextArea').value = lines.join('\n');
+            document.getElementById('summaryModal').classList.remove('hidden');
+        }
+
+        function closeSummaryModal() {
+            document.getElementById('summaryModal').classList.add('hidden');
+        }
+
+        function copySummaryText() {
+            const textarea = document.getElementById('summaryTextArea');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('✓ 已複製對數清單，可直接貼上 WhatsApp！');
+            } catch (err) {
+                showToast('請長按文字框手動全選複製');
+            }
+        }
+
+        /**
+         * ==========================================
+         * 設定、JSON 備份還原與重置
+         * ==========================================
+         */
+        function openSettingsModal() {
+            document.getElementById('setTripTitle').value = appState.settings.tripTitle;
+            document.getElementById('setMeName').value = appState.settings.meName;
+            document.getElementById('setPartnerName').value = appState.settings.partnerName;
+            document.getElementById('setRateCAD').value = appState.settings.rates.CAD;
+            document.getElementById('setRateJPY').value = appState.settings.rates.JPY;
+            hideResetConfirm();
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            const tripTitle = document.getElementById('setTripTitle').value.trim() || '加拿大・日本之旅';
+            const meName = document.getElementById('setMeName').value.trim() || '我';
+            const partnerName = document.getElementById('setPartnerName').value.trim() || 'Carrie';
+            const rateCAD = parseFloat(document.getElementById('setRateCAD').value) || 5.60;
+            const rateJPY = parseFloat(document.getElementById('setRateJPY').value) || 0.052;
+
+            appState.settings = {
+                tripTitle,
+                meName,
+                partnerName,
+                rates: { CAD: rateCAD, JPY: rateJPY, HKD: 1.0 }
+            };
+
+            saveState();
+            updateUserLabels();
+            renderAll();
+            closeSettingsModal();
+            showToast('設定已更新');
+        }
+
+        function exportJSON() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `travel_expenses_backup_${dateStr}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('已下載 JSON 備份檔案');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (parsed && parsed.settings && Array.isArray(parsed.transactions)) {
+                        appState = parsed;
+                        saveState();
+                        updateUserLabels();
+                        renderAll();
+                        closeSettingsModal();
+                        showToast('✓ 已成功還原備份資料');
+                    } else {
+                        showToast('備份檔案格式不正確');
+                    }
+                } catch (err) {
+                    showToast('讀取檔案失敗');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function showResetConfirm() {
+            document.getElementById('resetStep1Btn').classList.add('hidden');
+            document.getElementById('resetConfirmBox').classList.remove('hidden');
+        }
+
+        function hideResetConfirm() {
+            document.getElementById('resetStep1Btn').classList.remove('hidden');
+            document.getElementById('resetConfirmBox').classList.add('hidden');
+        }
+
+        function executeResetData() {
+            appState.transactions = [];
+            saveState();
+            renderAll();
+            hideResetConfirm();
+            closeSettingsModal();
+            showToast('已清空所有消費紀錄');
+        }
+    </script>
+</body>
+</html>
